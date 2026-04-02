@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>动态数轴 · 独立画板 + 二维码分享</title>
+    <!-- QRCode.js 库 -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs2-fix@0.0.1/qrcode.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none; /* 避免拖拽时选中文本，但不影响输入框 */
+        }
+
+        body {
+            background: linear-gradient(145deg, #f5f7fc 0%, #e9eef4 100%);
+            font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 24px;
+        }
+
+        .axis-container {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(2px);
+            border-radius: 2rem;
+            box-shadow: 0 20px 35px -12px rgba(0, 0, 0, 0.2), 0 1px 3px rgba(0, 0, 0, 0.05);
+            padding: 1.5rem 2rem 2rem 2rem;
+            transition: all 0.2s ease;
+            max-width: 1200px;
+            width: 100%;
+            display: flex;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+        /* 左侧主画板区域 */
+        .main-panel {
+            flex: 3;
+            min-width: 280px;
+        }
+
+        /* 右侧二维码面板 */
+        .qr-panel {
+            flex: 1;
+            min-width: 180px;
+            background: #ffffffcc;
+            backdrop-filter: blur(4px);
+            border-radius: 1.5rem;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.8rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .qr-panel h3 {
+            margin: 0;
+            font-size: 1rem;
+            color: #1e293b;
+            text-align: center;
+        }
+        .qr-code {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: white;
+            padding: 10px;
+            border-radius: 1rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .qr-note {
+            font-size: 0.7rem;
+            color: #4b5563;
+            text-align: center;
+            margin-top: 0.5rem;
+        }
+        .copy-url {
+            background: #2563eb;
+            border: none;
+            color: white;
+            padding: 0.4rem 0.8rem;
+            border-radius: 2rem;
+            font-size: 0.7rem;
+            cursor: pointer;
+            margin-top: 0.3rem;
+        }
+        .copy-url:hover {
+            background: #1d4ed8;
+        }
+
+        .canvas-wrapper {
+            background: #ffffff;
+            border-radius: 1.25rem;
+            box-shadow: inset 0 1px 4px #0001, 0 8px 20px rgba(0, 0, 0, 0.1);
+            display: flex;
+            justify-content: center;
+            margin-bottom: 1.2rem;
+        }
+
+        canvas {
+            display: block;
+            border-radius: 1rem;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 800 / 400;
+            cursor: grab;
+        }
+        canvas.dragging {
+            cursor: grabbing;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 1.2rem;
+            justify-content: center;
+            margin-bottom: 1.5rem;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 1rem;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        .input-group label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #1e2f4e;
+            margin-left: 0.2rem;
+        }
+
+        .input-group input {
+            background: #fefefe;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 1.5rem;
+            padding: 0.5rem 1rem;
+            width: 130px;
+            font-size: 0.95rem;
+            font-weight: 500;
+            text-align: center;
+            transition: 0.2s;
+            font-family: monospace;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59,130,246,0.2);
+        }
+
+        button {
+            background: #1e293b;
+            border: none;
+            color: white;
+            font-weight: 600;
+            padding: 0.5rem 1.2rem;
+            border-radius: 2rem;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        button:hover {
+            background: #0f172a;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        .reset-btn { background: #2c3e66; }
+        .reset-btn:hover { background: #1e2a47; }
+        .add-btn { background: #2563eb; }
+        .add-btn:hover { background: #1d4ed8; }
+        .clear-btn { background: #dc2626; }
+        .clear-btn:hover { background: #b91c1c; }
+
+        .marker-panel {
+            background: #f8fafc;
+            border-radius: 1.2rem;
+            padding: 0.8rem 1rem;
+            margin-top: 0.5rem;
+            box-shadow: inset 0 1px 2px #0001, 0 2px 6px rgba(0,0,0,0.05);
+        }
+
+        .marker-input-area {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.8rem;
+            margin-bottom: 1rem;
+        }
+
+        .marker-input-area input {
+            flex: 2;
+            min-width: 180px;
+            background: white;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 2rem;
+            padding: 0.5rem 1rem;
+            font-family: monospace;
+            font-size: 0.9rem;
+        }
+
+        .points-list {
+            max-height: 140px;
+            overflow-y: auto;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.6rem;
+            align-items: center;
+            padding: 0.2rem 0;
+        }
+
+        .point-badge {
+            background: #eef2ff;
+            border-radius: 2rem;
+            padding: 0.25rem 0.8rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            font-size: 0.85rem;
+            font-weight: 500;
+            font-family: monospace;
+            border: 1px solid #cbd5e1;
+            transition: 0.1s;
+        }
+        .point-badge:hover {
+            background: #e0e7ff;
+        }
+        .point-value {
+            color: #1e40af;
+        }
+        .delete-point {
+            background: none;
+            border: none;
+            color: #ef4444;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+            padding: 0 4px;
+            box-shadow: none;
+            transform: none;
+        }
+        .delete-point:hover {
+            color: #b91c1c;
+            background: none;
+            transform: scale(1.1);
+        }
+        .empty-points {
+            color: #64748b;
+            font-size: 0.8rem;
+            padding: 0.2rem 0;
+            font-style: italic;
+        }
+        .info-bar {
+            margin-top: 1rem;
+            text-align: center;
+            font-size: 0.75rem;
+            color: #4b5563;
+            background: #eef2ff80;
+            padding: 0.4rem 1rem;
+            border-radius: 2rem;
+            width: 100%;
+        }
+        footer {
+            text-align: center;
+            margin-top: 0.8rem;
+            font-size: 0.7rem;
+            color: #6c757d;
+        }
+        @media (max-width: 900px) {
+            .axis-container { flex-direction: column; }
+            .qr-panel { order: 2; flex-direction: row; flex-wrap: wrap; justify-content: space-around; }
+            .main-panel { order: 1; }
+        }
+    </style>
+</head>
+<body>
+<div class="axis-container">
+    <!-- 主画板区域 -->
+    <div class="main-panel">
+        <div class="canvas-wrapper">
+            <canvas id="numberAxisCanvas" width="800" height="400" style="width:800px; height:400px;"></canvas>
+        </div>
+
+        <div class="controls">
+            <div class="input-group">
+                <label>📉 最小值 (min)</label>
+                <input type="number" id="minVal" value="-8" step="any">
+            </div>
+            <div class="input-group">
+                <label>📈 最大值 (max)</label>
+                <input type="number" id="maxVal" value="8" step="any">
+            </div>
+            <button id="drawBtn">✨ 更新范围</button>
+            <button id="resetBtn" class="reset-btn">⟳ 重置默认</button>
+        </div>
+
+        <div class="marker-panel">
+            <div class="marker-input-area">
+                <input type="text" id="multiPointsInput" placeholder="例如: 3.14, -2, 5.5  或 1 2.5 -0.8" autocomplete="off">
+                <button id="addPointsBtn" class="add-btn">➕ 添加点</button>
+                <button id="clearAllPointsBtn" class="clear-btn">🗑 清除全部</button>
+            </div>
+            <div id="pointsListContainer" class="points-list">
+                <div class="empty-points">⚡ 暂无标记点，输入数值后点击“添加点”</div>
+            </div>
+            <div style="font-size:0.7rem; margin-top: 8px; color:#4b5563; text-align:center">
+                💡 <strong>交互提示：</strong> 鼠标滚轮缩放数轴 · 按住左键拖拽平移 · 所有标记点实时跟随
+            </div>
+        </div>
+
+        <div class="info-bar" id="infoBar">
+            🖱️ 滚轮缩放 | 拖拽平移 | 蓝色点精确位于轴线上 | 每个人独立画板
+        </div>
+        <footer>✔ 独立画板 · 二维码分享 · 每个访问者互不干扰</footer>
+    </div>
+
+    <!-- 右侧二维码分享区 -->
+    <div class="qr-panel">
+        <h3>📱 分享独立画板</h3>
+        <div id="qrcode" class="qr-code"></div>
+        <div class="qr-note">
+            扫描二维码进入<br>每个人的操作互不影响
+        </div>
+        <button id="copyUrlBtn" class="copy-url">📋 复制链接</button>
+        <div class="qr-note" style="font-size:0.65rem;">
+            * 若为本地文件，二维码可能无效，<br>请部署到 Web 服务器后使用。
+        </div>
+    </div>
+</div>
+
+<script>
+    (function(){
+        // ----- DOM 元素 -----
+        const canvas = document.getElementById('numberAxisCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const minInput = document.getElementById('minVal');
+        const maxInput = document.getElementById('maxVal');
+        const drawBtn = document.getElementById('drawBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const addPointsBtn = document.getElementById('addPointsBtn');
+        const clearAllPointsBtn = document.getElementById('clearAllPointsBtn');
+        const multiPointsInput = document.getElementById('multiPointsInput');
+        const pointsListContainer = document.getElementById('pointsListContainer');
+        const infoSpan = document.getElementById('infoBar');
+        const copyUrlBtn = document.getElementById('copyUrlBtn');
+        
+        // ----- 画布固定参数 (800x400) -----
+        const width = 800;
+        const height = 400;
+        const leftMargin = 58;
+        const rightMargin = 48;
+        const topMargin = 20;
+        const bottomMargin = 38;
+        const axisYFixed = 310;      // 水平轴线Y坐标（固定不变）
+        
+        // ----- 全局数据 -----
+        let currentMinWorld = -8;
+        let currentMaxWorld = 8;
+        let points = [];              // 存储所有标记点数值 (number数组)
+        
+        // ----- 辅助函数：世界坐标 ↔ canvas X -----
+        function worldToCanvasX(x, minW, maxW) {
+            if (maxW === minW) return leftMargin + (width - leftMargin - rightMargin) / 2;
+            const t = (x - minW) / (maxW - minW);
+            return leftMargin + t * (width - leftMargin - rightMargin);
+        }
+        
+        function canvasXToWorld(canvasX, minW, maxW) {
+            const t = (canvasX - leftMargin) / (width - leftMargin - rightMargin);
+            return minW + t * (maxW - minW);
+        }
+        
+        // 智能刻度生成
+        function getNiceTicks(minVal, maxVal, approxTicks = 10) {
+            if (minVal === maxVal) {
+                return { ticks: [minVal], step: 0, decimals: 0 };
+            }
+            let range = maxVal - minVal;
+            if (range <= 0) return { ticks: [], step: 0, decimals: 0 };
+            let roughStep = range / approxTicks;
+            let exponent = Math.floor(Math.log10(roughStep));
+            let stepBase = roughStep / Math.pow(10, exponent);
+            let niceStepBase;
+            if (stepBase < 1.5) niceStepBase = 1;
+            else if (stepBase < 3) niceStepBase = 2;
+            else if (stepBase < 7) niceStepBase = 5;
+            else niceStepBase = 10;
+            let niceStep = niceStepBase * Math.pow(10, exponent);
+            let start = Math.floor(minVal / niceStep) * niceStep;
+            let ticks = [];
+            for (let t = start; t <= maxVal + 1e-10; t += niceStep) {
+                if (t >= minVal - 1e-10 && t <= maxVal + 1e-10) ticks.push(t);
+                if (ticks.length > 100) break;
+            }
+            if (ticks.length === 0) ticks = [minVal, maxVal];
+            
+            let decimalPlaces = 0;
+            if (niceStep < 1) {
+                let stepDec = niceStep.toString().split('.')[1];
+                if (stepDec) decimalPlaces = Math.min(stepDec.length, 5);
+            } else {
+                for(let v of ticks) {
+                    if (Math.abs(v - Math.round(v)) > 1e-6) {
+                        let valStr = v.toFixed(8);
+                        let dotIdx = valStr.indexOf('.');
+                        if(dotIdx !== -1) {
+                            let len = valStr.length - dotIdx - 1;
+                            if(len > decimalPlaces) decimalPlaces = Math.min(len, 5);
+                        }
+                    }
+                }
+            }
+            return { ticks, step: niceStep, decimals: decimalPlaces };
+        }
+        
+        function formatTick(value, decimals) {
+            if (decimals === 0) {
+                let rounded = Math.round(value);
+                if (rounded === 0 && Object.is(value, -0)) return "0";
+                return rounded.toString();
+            } else {
+                let num = parseFloat(value.toFixed(decimals));
+                if (Math.abs(num) < 1e-8) return "0";
+                return num.toString();
+            }
+        }
+        
+        function drawArrow(x, y) {
+            const arrowSize = 10;
+            ctx.fillStyle = "#1e293b";
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x - arrowSize, y - arrowSize/2);
+            ctx.lineTo(x - arrowSize, y + arrowSize/2);
+            ctx.fill();
+        }
+        
+        // 绘制单个标记点 (圆心精确在轴线上)
+        function drawSingleMark(pointValue, minW, maxW) {
+            if (pointValue < minW - 1e-8 || pointValue > maxW + 1e-8) return false;
+            const canvasX = worldToCanvasX(pointValue, minW, maxW);
+            if (canvasX < leftMargin - 8 || canvasX > width - rightMargin + 8) return false;
+            
+            const markY = axisYFixed;
+            ctx.save();
+            ctx.shadowBlur = 4;
+            ctx.shadowColor = "rgba(37,99,235,0.4)";
+            ctx.beginPath();
+            ctx.arc(canvasX, markY, 7, 0, 2 * Math.PI);
+            ctx.fillStyle = "#ffffff";
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            ctx.arc(canvasX, markY, 6, 0, 2 * Math.PI);
+            ctx.fillStyle = "#3b82f6";
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(canvasX, markY, 2.5, 0, 2 * Math.PI);
+            ctx.fillStyle = "#ffffff";
+            ctx.fill();
+            
+            let label = pointValue.toFixed(5).replace(/\.?0+$/, '');
+            ctx.font = "bold 12px 'Segoe UI', monospace";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "bottom";
+            const textWidth = ctx.measureText(label).width;
+            const bgX = canvasX - textWidth/2 - 4;
+            const bgY = markY - 24;
+            ctx.fillStyle = "rgba(0,0,0,0.7)";
+            ctx.fillRect(bgX, bgY, textWidth + 8, 18);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(label, canvasX, markY - 10);
+            ctx.restore();
+            return true;
+        }
+        
+        // 绘制数轴主体
+        function drawAxisCore(minVal, maxVal, ticks, decimals) {
+            const axisStartX = leftMargin;
+            const axisEndX = width - rightMargin;
+            ctx.beginPath();
+            ctx.moveTo(axisStartX, axisYFixed);
+            ctx.lineTo(axisEndX, axisYFixed);
+            ctx.lineWidth = 2.2;
+            ctx.strokeStyle = "#1e293b";
+            ctx.stroke();
+            drawArrow(axisEndX, axisYFixed);
+            ctx.beginPath();
+            ctx.arc(axisStartX, axisYFixed, 2, 0, 2*Math.PI);
+            ctx.fillStyle = "#475569";
+            ctx.fill();
+            
+            ctx.font = "500 12px 'Segoe UI', monospace";
+            ctx.fillStyle = "#0f172a";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "top";
+            
+            for (let tick of ticks) {
+                let canvasX = worldToCanvasX(tick, minVal, maxVal);
+                if (canvasX >= leftMargin-5 && canvasX <= width-rightMargin+5) {
+                    ctx.beginPath();
+                    ctx.moveTo(canvasX, axisYFixed - 5);
+                    ctx.lineTo(canvasX, axisYFixed + 5);
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeStyle = "#334155";
+                    ctx.stroke();
+                    let label = formatTick(tick, decimals);
+                    ctx.fillStyle = "#1e293b";
+                    ctx.fillText(label, canvasX, axisYFixed + 10);
+                }
+            }
+            
+            // 补绘最小/最大值刻度
+            let minCanvasX = worldToCanvasX(minVal, minVal, maxVal);
+            let maxCanvasX = worldToCanvasX(maxVal, minVal, maxVal);
+            const hasMinTick = ticks.some(t => Math.abs(t - minVal) < 1e-8);
+            if (!hasMinTick && minCanvasX > leftMargin-10 && minCanvasX < width-rightMargin+10) {
+                ctx.beginPath();
+                ctx.moveTo(minCanvasX, axisYFixed-5);
+                ctx.lineTo(minCanvasX, axisYFixed+5);
+                ctx.stroke();
+                ctx.fillStyle = "#4b5563";
+                ctx.fillText(formatTick(minVal, decimals), minCanvasX, axisYFixed+10);
+            }
+            const hasMaxTick = ticks.some(t => Math.abs(t - maxVal) < 1e-8);
+            if (!hasMaxTick && maxCanvasX > leftMargin-10 && maxCanvasX < width-rightMargin+10) {
+                ctx.beginPath();
+                ctx.moveTo(maxCanvasX, axisYFixed-5);
+                ctx.lineTo(maxCanvasX, axisYFixed+5);
+                ctx.stroke();
+                ctx.fillStyle = "#4b5563";
+                ctx.fillText(formatTick(maxVal, decimals), maxCanvasX, axisYFixed+10);
+            }
+            
+            // 原点
+            if (minVal <= 0 && maxVal >= 0) {
+                let originX = worldToCanvasX(0, minVal, maxVal);
+                ctx.beginPath();
+                ctx.arc(originX, axisYFixed, 5, 0, 2*Math.PI);
+                ctx.fillStyle = "#ef4444";
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(originX, axisYFixed, 2, 0, 2*Math.PI);
+                ctx.fillStyle = "#ffffff";
+                ctx.fill();
+                ctx.font = "bold 13px 'Segoe UI'";
+                ctx.fillStyle = "#b91c1c";
+                ctx.fillText("0", originX, axisYFixed - 8);
+            }
+        }
+        
+        // 主绘图函数
+        function drawAxis() {
+            let minVal = parseFloat(minInput.value);
+            let maxVal = parseFloat(maxInput.value);
+            if (isNaN(minVal)) minVal = currentMinWorld;
+            if (isNaN(maxVal)) maxVal = currentMaxWorld;
+            if (minVal >= maxVal) {
+                if (Math.abs(minVal - maxVal) < 1e-6) {
+                    minVal = minVal - 0.5;
+                    maxVal = maxVal + 0.5;
+                } else if (minVal > maxVal) {
+                    [minVal, maxVal] = [maxVal, minVal];
+                }
+                minInput.value = minVal;
+                maxInput.value = maxVal;
+            }
+            currentMinWorld = minVal;
+            currentMaxWorld = maxVal;
+            
+            const { ticks, decimals } = getNiceTicks(minVal, maxVal, 10);
+            
+            ctx.clearRect(0, 0, width, height);
+            ctx.save();
+            
+            // 浅网格线
+            ctx.strokeStyle = "#e2e8f0";
+            ctx.lineWidth = 0.6;
+            for (let y = 60; y < height; y += 40) {
+                ctx.beginPath();
+                ctx.moveTo(leftMargin-5, y);
+                ctx.lineTo(width-rightMargin+5, y);
+                ctx.stroke();
+            }
+            for (let x = leftMargin; x <= width-rightMargin; x += 60) {
+                ctx.beginPath();
+                ctx.moveTo(x, topMargin);
+                ctx.lineTo(x, height-bottomMargin+10);
+                ctx.stroke();
+            }
+            
+            drawAxisCore(minVal, maxVal, ticks, decimals);
+            
+            // 左上角信息
+            ctx.font = "10px monospace";
+            ctx.fillStyle = "#6c6f78";
+            ctx.textAlign = "left";
+            ctx.fillText(`范围: [${minVal.toFixed(6)}, ${maxVal.toFixed(6)}]`, leftMargin + 5, topMargin + 10);
+            ctx.fillStyle = "#2563eb";
+            ctx.fillText(`刻度数: ${ticks.length}  · 步长自适应`, leftMargin + 5, topMargin + 25);
+            ctx.font = "italic 11px 'Segoe UI'";
+            ctx.fillStyle = "#334155";
+            ctx.textAlign = "right";
+            ctx.fillText("→ 正方向", width - rightMargin - 2, axisYFixed - 8);
+            
+            // 绘制所有标记点
+            let visibleCount = 0;
+            for (let val of points) {
+                if (drawSingleMark(val, minVal, maxVal)) visibleCount++;
+            }
+            
+            // 更新信息栏
+            let outOfRangeCount = points.length - visibleCount;
+            let markMsg = `🔵 标记点: ${points.length} 个 (${visibleCount} 个在范围内`;
+            if (outOfRangeCount > 0) markMsg += `, ${outOfRangeCount} 个超出范围`;
+            markMsg += `)`;
+            infoSpan.innerHTML = `🖱️ 滚轮缩放 | 拖拽平移 | 刻度: ${ticks.length} | 范围 [${minVal.toFixed(5)}, ${maxVal.toFixed(5)}] | ${markMsg}`;
+            
+            ctx.restore();
+        }
+        
+        // ---------- 多点管理逻辑 ----------
+        function parseMultiPoints(inputStr) {
+            if (!inputStr.trim()) return [];
+            let parts = inputStr.split(/[ ,]+/);
+            let numbers = [];
+            for (let part of parts) {
+                part = part.trim();
+                if (part === "") continue;
+                let num = parseFloat(part);
+                if (!isNaN(num)) numbers.push(num);
+            }
+            return numbers;
+        }
+        
+        function addPoints() {
+            let raw = multiPointsInput.value;
+            let newPoints = parseMultiPoints(raw);
+            if (newPoints.length === 0) {
+                infoSpan.innerHTML = infoSpan.innerHTML + " ⚠️ 未检测到有效数值";
+                setTimeout(() => drawAxis(), 100);
+                return;
+            }
+            points.push(...newPoints);
+            renderPointList();
+            drawAxis();
+            multiPointsInput.value = "";
+        }
+        
+        function deletePoint(index) {
+            if (index >= 0 && index < points.length) {
+                points.splice(index, 1);
+                renderPointList();
+                drawAxis();
+            }
+        }
+        
+        function clearAllPoints() {
+            points = [];
+            renderPointList();
+            drawAxis();
+        }
+        
+        function renderPointList() {
+            pointsListContainer.innerHTML = "";
+            if (points.length === 0) {
+                pointsListContainer.innerHTML = '<div class="empty-points">✨ 暂无标记点，上方输入数值后点击“添加点”</div>';
+                return;
+            }
+            for (let i = 0; i < points.length; i++) {
+                const val = points[i];
+                const displayVal = val.toFixed(6).replace(/\.?0+$/, '');
+                const badge = document.createElement('div');
+                badge.className = 'point-badge';
+                badge.innerHTML = `
+                    <span class="point-value">${displayVal}</span>
+                    <button class="delete-point" data-index="${i}" title="删除此点">✕</button>
+                `;
+                pointsListContainer.appendChild(badge);
+            }
+            document.querySelectorAll('.delete-point').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const idx = parseInt(btn.getAttribute('data-index'), 10);
+                    if (!isNaN(idx)) deletePoint(idx);
+                });
+            });
+        }
+        
+        // ---------- 缩放与平移交互 ----------
+        function zoomAt(worldCenter, factor) {
+            let minVal = currentMinWorld;
+            let maxVal = currentMaxWorld;
+            let range = maxVal - minVal;
+            if (range <= 1e-10) return;
+            let newRange = range * factor;
+            if (newRange < 1e-8) newRange = 1e-8;
+            let newMin = worldCenter - (worldCenter - minVal) * (newRange / range);
+            let newMax = newMin + newRange;
+            currentMinWorld = newMin;
+            currentMaxWorld = newMax;
+            minInput.value = newMin;
+            maxInput.value = newMax;
+            drawAxis();
+        }
+        
+        function translateWorld(deltaWorld) {
+            let newMin = currentMinWorld + deltaWorld;
+            let newMax = currentMaxWorld + deltaWorld;
+            currentMinWorld = newMin;
+            currentMaxWorld = newMax;
+            minInput.value = newMin;
+            maxInput.value = newMax;
+            drawAxis();
+        }
+        
+        function onWheel(e) {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const mouseCanvasX = (e.clientX - rect.left) * scaleX;
+            if (mouseCanvasX < leftMargin || mouseCanvasX > width - rightMargin) return;
+            const worldX = canvasXToWorld(mouseCanvasX, currentMinWorld, currentMaxWorld);
+            const delta = e.deltaY > 0 ? 1.1 : 0.9;
+            zoomAt(worldX, delta);
+        }
+        
+        let isDragging = false;
+        let dragStartWorldX = 0;
+        let dragStartMouseX = 0;
+        
+        function onMouseDown(e) {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const mouseCanvasX = (e.clientX - rect.left) * scaleX;
+            if (mouseCanvasX < leftMargin || mouseCanvasX > width - rightMargin) return;
+            isDragging = true;
+            dragStartMouseX = mouseCanvasX;
+            dragStartWorldX = canvasXToWorld(mouseCanvasX, currentMinWorld, currentMaxWorld);
+            canvas.style.cursor = 'grabbing';
+            canvas.classList.add('dragging');
+        }
+        
+        function onMouseMove(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const mouseCanvasX = (e.clientX - rect.left) * scaleX;
+            if (mouseCanvasX < leftMargin || mouseCanvasX > width - rightMargin) return;
+            const currentWorldX = canvasXToWorld(mouseCanvasX, currentMinWorld, currentMaxWorld);
+            const deltaWorld = dragStartWorldX - currentWorldX;
+            translateWorld(deltaWorld);
+            dragStartWorldX = canvasXToWorld(mouseCanvasX, currentMinWorld, currentMaxWorld);
+        }
+        
+        function onMouseUp(e) {
+            if (isDragging) {
+                isDragging = false;
+                canvas.style.cursor = 'grab';
+                canvas.classList.remove('dragging');
+            }
+        }
+        
+        function resetToDefault() {
+            currentMinWorld = -8;
+            currentMaxWorld = 8;
+            minInput.value = "-8";
+            maxInput.value = "8";
+            points = [];
+            renderPointList();
+            drawAxis();
+            multiPointsInput.value = "";
+        }
+        
+        function redrawWithValidation() {
+            let minVal = parseFloat(minInput.value);
+            let maxVal = parseFloat(maxInput.value);
+            if (isNaN(minVal)) minVal = currentMinWorld;
+            if (isNaN(maxVal)) maxVal = currentMaxWorld;
+            if (minVal >= maxVal) {
+                if (Math.abs(minVal - maxVal) < 1e-6) {
+                    minVal = minVal - 0.5;
+                    maxVal = maxVal + 0.5;
+                } else {
+                    [minVal, maxVal] = [maxVal, minVal];
+                }
+                minInput.value = minVal;
+                maxInput.value = maxVal;
+            }
+            currentMinWorld = minVal;
+            currentMaxWorld = maxVal;
+            drawAxis();
+        }
+        
+        // ----- 二维码生成与链接复制 -----
+        function initQRCode() {
+            const currentUrl = window.location.href;
+            // 清空容器
+            const qrcodeDiv = document.getElementById('qrcode');
+            qrcodeDiv.innerHTML = "";
+            // 生成二维码 (使用 qrcode 库)
+            try {
+                new QRCode(qrcodeDiv, {
+                    text: currentUrl,
+                    width: 140,
+                    height: 140,
+                    colorDark: "#1e293b",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } catch(e) {
+                console.warn("二维码生成失败", e);
+                qrcodeDiv.innerHTML = "<div style='font-size:12px;'>无法生成二维码<br>请检查网络</div>";
+            }
+        }
+        
+        function copyUrl() {
+            const url = window.location.href;
+            navigator.clipboard.writeText(url).then(() => {
+                const btn = copyUrlBtn;
+                const originalText = btn.innerText;
+                btn.innerText = "✓ 已复制";
+                setTimeout(() => { btn.innerText = originalText; }, 1500);
+            }).catch(() => {
+                alert("复制失败，请手动复制地址");
+            });
+        }
+        
+        // ----- 事件绑定 -----
+        drawBtn.addEventListener('click', redrawWithValidation);
+        resetBtn.addEventListener('click', resetToDefault);
+        addPointsBtn.addEventListener('click', addPoints);
+        clearAllPointsBtn.addEventListener('click', clearAllPoints);
+        
+        multiPointsInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                addPoints();
+            }
+        });
+        minInput.addEventListener('keypress', (e) => { if(e.key === 'Enter') redrawWithValidation(); });
+        maxInput.addEventListener('keypress', (e) => { if(e.key === 'Enter') redrawWithValidation(); });
+        minInput.addEventListener('change', redrawWithValidation);
+        maxInput.addEventListener('change', redrawWithValidation);
+        
+        canvas.addEventListener('wheel', onWheel, { passive: false });
+        canvas.addEventListener('mousedown', onMouseDown);
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+        
+        canvas.addEventListener('mousemove', (e) => {
+            if (isDragging) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const mouseX = (e.clientX - rect.left) * scaleX;
+            const mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+            if (Math.abs(mouseY - axisYFixed) < 25 && mouseX >= leftMargin && mouseX <= width - rightMargin) {
+                const worldVal = canvasXToWorld(mouseX, currentMinWorld, currentMaxWorld);
+                canvas.style.cursor = 'grab';
+                canvas.title = `数值: ${worldVal.toFixed(6)} | 滚轮缩放，拖拽平移`;
+            } else {
+                canvas.style.cursor = 'default';
+                canvas.title = '数轴区域 | 滚轮缩放，拖拽平移';
+            }
+        });
+        
+        copyUrlBtn.addEventListener('click', copyUrl);
+        
+        // 初始化：绘制数轴并生成二维码
+        resetToDefault();
+        initQRCode();
+    })();
+</script>
+</body>
+</html>
